@@ -1,0 +1,8 @@
+{
+  "name": "Writewise!",
+  "description": "중학교 1학년(CEFR A2) 학생을 위한 5단계 과정 중심 영어 쓰기 AI 코치 앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

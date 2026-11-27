@@ -1,0 +1,139 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Teacher read-only identity check (requires verified email)
+    function isTeacher() {
+      return isVerified() && request.auth.token.email == 'music.jookim@gmail.com';
+    }
+
+    // --- Validation Blueprints ---
+    function isValidWritingRecord(data) {
+      return data.keys().hasAll([
+        'uid',
+        'studentName',
+        'studentEmail',
+        'topicId',
+        'topicTitle',
+        'level',
+        'hintsUsed',
+        'draft',
+        'finalText',
+        'memo',
+        'aiHelpSummary',
+        'dateLabel',
+        'createdAt'
+      ]) && data.keys().hasOnly([
+        'uid',
+        'studentName',
+        'studentEmail',
+        'topicId',
+        'topicTitle',
+        'level',
+        'hintsUsed',
+        'draft',
+        'finalText',
+        'memo',
+        'aiHelpSummary',
+        'dateLabel',
+        'createdAt'
+      ])
+      && isValidId(data.uid)
+      && data.uid == request.auth.uid
+      && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 100
+      && data.studentEmail is string && data.studentEmail.size() >= 3 && data.studentEmail.size() <= 160
+      && data.studentEmail == request.auth.token.email
+      && isValidId(data.topicId) && data.topicId.size() <= 64
+      && data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 120
+      && data.level is int && data.level >= 1 && data.level <= 3
+      && data.hintsUsed is int && data.hintsUsed >= 0 && data.hintsUsed <= 10
+      && data.draft is string && data.draft.size() >= 1 && data.draft.size() <= 3000
+      && data.finalText is string && data.finalText.size() >= 1 && data.finalText.size() <= 3000
+      && data.memo is string && data.memo.size() <= 1000
+      && data.aiHelpSummary is string && data.aiHelpSummary.size() >= 1 && data.aiHelpSummary.size() <= 200
+      && data.dateLabel is string && data.dateLabel.size() >= 8 && data.dateLabel.size() <= 20 && data.dateLabel.matches('^[0-9\\-]+$')
+      && data.createdAt is timestamp;
+    }
+
+    function isValidUserProgress(data) {
+      return data.keys().hasAll(['uid', 'currentLevel', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'currentLevel', 'createdAt', 'updatedAt'])
+      && isValidId(data.uid)
+      && data.uid == request.auth.uid
+      && data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 3
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /writing_records/{recordId} {
+      // Students can read only their own records; teacher can read all records (read-only)
+      allow get: if isValidId(recordId) && (
+        isTeacher() || (isVerified() && existing().uid == request.auth.uid)
+      );
+
+      allow list: if isTeacher() || (
+        isVerified() && resource.data.uid == request.auth.uid
+      );
+
+      // Students can create immutable records owned by themselves with server timestamp
+      allow create: if isVerified()
+        && isValidId(recordId)
+        && isValidWritingRecord(incoming())
+        && incoming().createdAt == request.time;
+
+      // Saved records are strictly immutable (teacher view is read-only)
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /user_progress/{userId} {
+      allow get: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProgress(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProgress(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['currentLevel', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}

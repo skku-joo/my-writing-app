@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "WritingRecord": {
+      "title": "WritingRecord",
+      "description": "A completed 5-step student English writing session saved to history.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the student who authored the writing.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Display name of the student.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "studentEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the student.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "topicId": {
+          "type": "string",
+          "description": "Identifier of the writing topic.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topicTitle": {
+          "type": "string",
+          "description": "Human-readable title of the writing topic.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "level": {
+          "type": "integer",
+          "description": "Scaffolding level (1 = Sentence Frame, 2 = Keyword Hints, 3 = Free Writing)."
+        },
+        "hintsUsed": {
+          "type": "integer",
+          "description": "Total number of AI Coach Step hints used during the session (0 to 10)."
+        },
+        "draft": {
+          "type": "string",
+          "description": "Initial draft written in Step 2.",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "finalText": {
+          "type": "string",
+          "description": "Final revised paragraph written by the student.",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "memo": {
+          "type": "string",
+          "description": "Student's reflection note on what they revised.",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "aiHelpSummary": {
+          "type": "string",
+          "description": "Summary note stating how AI helped (hints count and level).",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "dateLabel": {
+          "type": "string",
+          "description": "Local YYYY-MM-DD date string for display.",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was saved."
+        }
+      },
+      "required": [
+        "uid",
+        "studentName",
+        "studentEmail",
+        "topicId",
+        "topicTitle",
+        "level",
+        "hintsUsed",
+        "draft",
+        "finalText",
+        "memo",
+        "aiHelpSummary",
+        "dateLabel",
+        "createdAt"
+      ]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Stores a student's current adaptive scaffolding level across sessions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the student.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "currentLevel": {
+          "type": "integer",
+          "description": "Adaptive writing scaffolding level (1, 2, or 3)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when progress doc was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when level was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "currentLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/writing_records/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/WritingRecord"
+      },
+      "description": "Immutable student writing history records. Students can create and read only their own records; the designated teacher email can read all records in read-only mode."
+    },
+    "/user_progress/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProgress"
+      },
+      "description": "Per-student adaptive scaffolding level state."
+    }
+  }
+}
