@@ -263,7 +263,7 @@ export function WritingFlowScreens({
                   type="text"
                   value={plan.where}
                   onChange={(e) => onUpdatePlan('where', e.target.value)}
-                  placeholder="예: at the shopping mall / 영화관"
+                  placeholder={topic.planPlaceholders.where}
                   className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-[#F7FAF8] text-base text-slate-900 focus:bg-white focus:border-teal-700 focus:outline-none"
                 />
               </label>
@@ -274,7 +274,7 @@ export function WritingFlowScreens({
                   type="text"
                   value={plan.who}
                   onChange={(e) => onUpdatePlan('who', e.target.value)}
-                  placeholder="예: with my friend / 가족 (실명 쓰지 않기)"
+                  placeholder={topic.planPlaceholders.who}
                   className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-[#F7FAF8] text-base text-slate-900 focus:bg-white focus:border-teal-700 focus:outline-none"
                 />
               </label>
@@ -285,7 +285,7 @@ export function WritingFlowScreens({
                   type="text"
                   value={plan.what}
                   onChange={(e) => onUpdatePlan('what', e.target.value)}
-                  placeholder="예: watched a movie, ate pizza"
+                  placeholder={topic.planPlaceholders.what}
                   className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-[#F7FAF8] text-base text-slate-900 focus:bg-white focus:border-teal-700 focus:outline-none"
                 />
               </label>
@@ -296,7 +296,7 @@ export function WritingFlowScreens({
                   type="text"
                   value={plan.feeling}
                   onChange={(e) => onUpdatePlan('feeling', e.target.value)}
-                  placeholder="예: fun, happy because..."
+                  placeholder={topic.planPlaceholders.feeling}
                   className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-[#F7FAF8] text-base text-slate-900 focus:bg-white focus:border-teal-700 focus:outline-none"
                 />
               </label>
@@ -473,7 +473,7 @@ export function WritingFlowScreens({
 
                 <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2.5">
                   <div className="text-xs font-bold text-amber-900">
-                    2. 고쳐 볼 오류 한눈에 보기 ({feedback.errors?.length || 1}곳)
+                    2. 고쳐 볼 오류 한눈에 보기 (문법 오류 우선 · {feedback.errors?.length || 1}곳)
                   </div>
 
                   {feedback.errors && feedback.errors.length > 0 ? (
@@ -732,7 +732,7 @@ export function WritingFlowScreens({
                 maxLength={1000}
                 value={memo}
                 onChange={(e) => onUpdateMemo(e.target.value)}
-                placeholder="예: 지난 주말 이야기라서 is를 과거형 was로 고쳤어요."
+                placeholder={topic.memoPlaceholderKo}
                 className="w-full p-3 rounded-xl border border-slate-200 bg-[#F7FAF8] text-base text-slate-900 focus:bg-white focus:border-teal-700 focus:outline-none"
               />
             </section>

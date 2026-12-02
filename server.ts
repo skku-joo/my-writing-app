@@ -14,19 +14,22 @@ const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
 
-const ai = process.env.GEMINI_API_KEY
-  ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
+function getGenAIClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
       },
-    })
-  : null;
+    },
+  });
+}
 
 interface CoachRequestBody {
   mode: 'analyze' | 'verify';
+  topicId?: string;
   topicTitle?: string;
   level?: number;
   hintLevel?: number;
@@ -41,23 +44,23 @@ const COACH_SYSTEM_INSTRUCTION = `You are "Coach Step" (코치 스텝), a friend
 
 STRICT RULES:
 1. NEVER rewrite the student's writing. NEVER show the corrected sentence or corrected word answer directly.
-2. Detect ALL sentence errors in the student's draft (up to 5 items) in one pass, prioritized by meaning -> missing part -> grammar -> spelling. Return every error in the "errors" array so the UI can highlight all of them at once and explain them together.
+2. Detect ALL errors across ALL sentences in the student's draft at once (up to 6 items — NEVER stop after 1 error if grammar, verb tense, subject-verb agreement, missing words, spelling, capitalization, or punctuation errors also exist). ALWAYS prioritize grammar errors FIRST (grammar -> meaning -> missing part -> spelling). List all grammar errors at the beginning of the "errors" array so the UI presents grammar errors first.
 3. Each item in "errors" MUST have:
-   - segment: an EXACT verbatim substring from the student's text (the erroneous word, phrase, or sentence; never alter characters).
+   - segment: a SHORT, EXACT verbatim substring from the student's text targeting ONLY the specific erroneous word or 2-3 word phrase (NEVER the full sentence, so multiple non-overlapping errors in the same sentence can all be highlighted simultaneously). Never alter characters.
    - category: one of "meaning", "missing", "grammar", "spelling".
-   - noteEn: concise A2 English explanation (<12 words) of what to check, WITHOUT giving the corrected answer.
-   - noteKo: natural Korean translation of noteEn.
-   - questionEn: 1 short guiding question (<12 words) ending with "?".
+   - noteEn: clear, specific A2 English grammar/spelling hint (<14 words) explaining WHY it is wrong and WHICH rule fixes it (e.g., "Singular 'food' needs 'is/was', not 'are'.", "Past story needs past tense of 'go'.", "Missing 'the/a' before singular 'park'."), WITHOUT writing the student's corrected sentence.
+   - noteKo: natural, clear Korean translation of noteEn explaining the exact grammar rule.
+   - questionEn: 1 short, actionable guiding question (<14 words) ending with "?" that helps the student fix the grammar rule themselves.
    - questionKo: natural Korean translation of questionEn.
 4. Also provide the 3-part summary:
    - praiseEn / praiseKo: 1 specific praise sentence about what the student did well (<12 words, max 1 emoji total).
-   - fixEn / fixKo: concise summary of the marked error(s) (<12 words).
-   - questionEn / questionKo: main guiding question ending with "?".
-5. Easy A2 English ONLY: Keep EVERY English sentence strictly UNDER 12 words. Use at most 1 emoji total across the entire message.
+   - fixEn / fixKo: concise summary of the marked grammar/spelling error(s) (<14 words).
+   - questionEn / questionKo: main actionable grammar guiding question ending with "?".
+5. Easy A2 English ONLY: Keep EVERY English sentence concise (<14 words) and clear for a 7th-grade Korean student. Use at most 1 emoji total across the entire message.
 6. Hint progression:
-   - Hint 1: Mark all error locations and ask guiding questions.
-   - Hint 2: Explain the underlying rules gently through simpler guiding questions (still never giving the rewritten sentence).
-   - Hint 3: In patternExampleEn, provide a DIFFERENT example sentence showing the same grammar/writing pattern (NEVER use the student's sentence or topic words directly to spoil the answer).
+   - Hint 1: Mark ALL error locations and explain the exact grammar rule needed to fix each error (e.g., past tense, singular/plural be-verb, missing article, -ing/to, missing be-verb) through guiding questions.
+   - Hint 2: Give an even clearer step-by-step rule hint (e.g., "Change to 'was/were'" or "Add '-ing' or 'to'") while still never writing out their finished sentence.
+   - Hint 3: In patternExampleEn and patternExampleKo, ALWAYS provide a DIFFERENT example sentence on the SAME selected Topic showing the same grammar/writing pattern (e.g., food example for food topic, hobby example for hobby topic, weekend/friends past-tense example for weekend/friends topics). NEVER leave patternExampleEn/patternExampleKo empty, and NEVER copy or rewrite the student's own sentence.
 7. Uncertainty: If you are not 100% sure about a nuance or expression, set isUncertain=true and start fixEn with "I think..." and fixKo with "제 생각에는…" and remind them to check a dictionary or textbook.`;
 
 interface RawErrorItem {
@@ -82,6 +85,13 @@ function ensureExactHighlight(text: string, candidate: string | undefined): stri
   return sentences[0] || cleanText.slice(0, 80);
 }
 
+const CATEGORY_PRIORITY: Record<string, number> = {
+  grammar: 0,
+  meaning: 1,
+  missing: 2,
+  spelling: 3,
+};
+
 function sanitizeErrors(text: string, rawErrors: unknown): RawErrorItem[] {
   if (!Array.isArray(rawErrors)) return [];
   const cleanText = text.trim();
@@ -103,10 +113,47 @@ function sanitizeErrors(text: string, rawErrors: unknown): RawErrorItem[] {
       questionEn: typeof raw.questionEn === 'string' ? raw.questionEn : 'What should you change here?',
       questionKo: typeof raw.questionKo === 'string' ? raw.questionKo : '여기에서 무엇을 고쳐야 할까요?',
     });
-    if (results.length >= 5) break;
   }
 
-  return results;
+  results.sort(
+    (a, b) =>
+      (CATEGORY_PRIORITY[a.category ?? 'grammar'] ?? 9) -
+      (CATEGORY_PRIORITY[b.category ?? 'grammar'] ?? 9)
+  );
+
+  return results.slice(0, 6);
+}
+
+function mergeDeterministicErrorsIfNeeded(
+  draft: string,
+  geminiErrors: RawErrorItem[],
+  hintLevel: number,
+  topicId?: string
+): RawErrorItem[] {
+  const fallback = buildFallbackFeedback(draft, hintLevel, 'analyze', topicId);
+  const merged = [...geminiErrors];
+  const existingSegs = merged.map((e) => (e.segment || '').toLowerCase());
+
+  for (const fbErr of fallback.errors) {
+    if (merged.length >= 6) break;
+    // Always merge missed grammar errors; also fill spelling if Gemini returned zero errors
+    if (fbErr.category !== 'grammar' && geminiErrors.length > 0) continue;
+    const fbLower = fbErr.segment.toLowerCase();
+    const overlaps = existingSegs.some(
+      (s) => s && (s === fbLower || s.includes(fbLower) || fbLower.includes(s))
+    );
+    if (!overlaps) {
+      merged.push(fbErr);
+      existingSegs.push(fbLower);
+    }
+  }
+
+  merged.sort(
+    (a, b) =>
+      (CATEGORY_PRIORITY[a.category ?? 'grammar'] ?? 9) -
+      (CATEGORY_PRIORITY[b.category ?? 'grammar'] ?? 9)
+  );
+  return merged.slice(0, 6);
 }
 
 const ERROR_ITEM_SCHEMA = {
@@ -156,11 +203,16 @@ async function handleCoachRequest(req: Request, res: Response): Promise<void> {
     typeof body.hintLevel === 'number' && body.hintLevel >= 1 && body.hintLevel <= 3
       ? body.hintLevel
       : 1;
+  const topicId = typeof body.topicId === 'string' ? body.topicId.slice(0, 64) : undefined;
   const topicTitle = typeof body.topicTitle === 'string' ? body.topicTitle.slice(0, 120) : 'Free Topic';
+
+  const previousDraft =
+    typeof body.previousDraft === 'string' ? body.previousDraft.trim().slice(0, 3000) : '';
+  const ai = getGenAIClient();
 
   if (!ai) {
     console.warn('GEMINI_API_KEY is not configured; returning fallback coach hint.');
-    res.json(buildFallbackFeedback(draft, hintLevel, body.mode));
+    res.json(buildFallbackFeedback(draft, hintLevel, body.mode, topicId, previousDraft));
     return;
   }
 
@@ -168,13 +220,14 @@ async function handleCoachRequest(req: Request, res: Response): Promise<void> {
     if (body.mode === 'analyze') {
       const prompt = `Topic: ${topicTitle}
 Student Scaffolding Level: ${level}
-Current Hint Tier: ${hintLevel} (1=locate & ask, 2=explain concept via simpler question, 3=also give a DIFFERENT example sentence with the same pattern)
+Current Hint Tier: ${hintLevel} (1=locate & ask, 2=explain concept via simpler question, 3=also give a DIFFERENT example sentence on the same topic "${topicTitle}" showing the same grammar/writing pattern)
 Student's Draft:
 """
 ${draft}
 """
 
-Find ALL sentence/grammar/spelling/meaning/missing-part errors in the student's draft at once and list each one in "errors" with an exact verbatim "segment" from the draft.
+Find ALL sentence/grammar/spelling/meaning/missing-part errors in the student's draft at once (grammar errors FIRST) and list each one in "errors" with an exact verbatim "segment" from the draft.
+Always populate non-empty "patternExampleEn" and "patternExampleKo" with a DIFFERENT example sentence that strictly matches the topic "${topicTitle}" and shows the same pattern without copying or spoiling the student's sentence.
 Remember: never show the corrected sentence, under 12 words per English sentence, max 1 emoji.`;
 
       const response = await ai.models.generateContent({
@@ -225,20 +278,30 @@ Remember: never show the corrected sentence, under 12 words per English sentence
       });
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
-      const errors = sanitizeErrors(draft, parsed.errors);
+      const rawSanitized = sanitizeErrors(draft, parsed.errors);
+      const errors = mergeDeterministicErrorsIfNeeded(draft, rawSanitized, hintLevel, topicId);
       const primaryHighlight = errors[0]?.segment || ensureExactHighlight(draft, parsed.highlightSegment);
+      const topicFallback = buildFallbackFeedback(draft, hintLevel, 'analyze', topicId);
+      const patternExampleEn =
+        typeof parsed.patternExampleEn === 'string' && parsed.patternExampleEn.trim()
+          ? parsed.patternExampleEn.trim()
+          : topicFallback.patternExampleEn;
+      const patternExampleKo =
+        typeof parsed.patternExampleKo === 'string' && parsed.patternExampleKo.trim()
+          ? parsed.patternExampleKo.trim()
+          : topicFallback.patternExampleKo;
       res.json({
         ...parsed,
         errors,
         highlightSegment: primaryHighlight,
+        patternExampleEn,
+        patternExampleKo,
         usedFallback: false,
       });
       return;
     }
 
     // mode === 'verify'
-    const previousDraft =
-      typeof body.previousDraft === 'string' ? body.previousDraft.trim().slice(0, 3000) : '';
     const previousFixEn =
       typeof body.previousFixEn === 'string' ? body.previousFixEn.trim().slice(0, 300) : '';
     const previousQuestionEn =
@@ -261,7 +324,7 @@ ${draft}
 
 Check ALL errors in the student's revised draft:
 - If the student fixed the main errors cleanly: set resolved=true, errors=[], and provide warm celebrateEn (<12 words, max 1 emoji, never rewriting their text) and celebrateKo (starting with "문제 해결됨 → ").
-- If errors still remain in the revised draft: set resolved=false, list ALL remaining errors in "errors" with exact verbatim "segment" strings, and provide the next Hint Tier (${hintLevel}) guidance: Praise + summary Fix + Question + a DIFFERENT patternExampleEn, still NEVER showing the corrected sentence.`;
+- If errors still remain in the revised draft: set resolved=false, list ALL remaining errors in "errors" (grammar errors FIRST) with exact verbatim "segment" strings, and provide the next Hint Tier (${hintLevel}) guidance: Praise + summary Fix + Question + a DIFFERENT non-empty patternExampleEn/patternExampleKo that strictly matches the topic "${topicTitle}", still NEVER showing the corrected sentence.`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-4-hydrogen',
@@ -317,17 +380,31 @@ Check ALL errors in the student's revised draft:
     });
 
     const parsed = JSON.parse((response.text ?? '{}').trim());
-    const errors = parsed.resolved ? [] : sanitizeErrors(draft, parsed.errors);
+    const rawSanitized = parsed.resolved ? [] : sanitizeErrors(draft, parsed.errors);
+    const errors = parsed.resolved
+      ? []
+      : mergeDeterministicErrorsIfNeeded(draft, rawSanitized, hintLevel, topicId);
     const primaryHighlight = errors[0]?.segment || ensureExactHighlight(draft, parsed.highlightSegment);
+    const topicFallback = buildFallbackFeedback(draft, hintLevel, 'verify', topicId, previousDraft);
+    const patternExampleEn =
+      typeof parsed.patternExampleEn === 'string' && parsed.patternExampleEn.trim()
+        ? parsed.patternExampleEn.trim()
+        : topicFallback.patternExampleEn;
+    const patternExampleKo =
+      typeof parsed.patternExampleKo === 'string' && parsed.patternExampleKo.trim()
+        ? parsed.patternExampleKo.trim()
+        : topicFallback.patternExampleKo;
     res.json({
       ...parsed,
       errors,
       highlightSegment: primaryHighlight,
+      patternExampleEn,
+      patternExampleKo,
       usedFallback: false,
     });
   } catch (error) {
     console.error('Gemini Coach Step error:', error);
-    res.json(buildFallbackFeedback(draft, hintLevel, body.mode));
+    res.json(buildFallbackFeedback(draft, hintLevel, body.mode, topicId, previousDraft));
   }
 }
 

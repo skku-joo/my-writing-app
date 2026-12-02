@@ -288,6 +288,7 @@ function WritewiseApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode: 'analyze',
+          topicId: selectedTopic.id,
           topicTitle: `${selectedTopic.titleEn} (${selectedTopic.titleKo})`,
           level: sessionLevel,
           hintLevel: targetHintLevel,
@@ -306,13 +307,13 @@ function WritewiseApp() {
       }
 
       if (!response.ok) {
-        return buildFallbackFeedback(trimmed, targetHintLevel, 'analyze');
+        return buildFallbackFeedback(trimmed, targetHintLevel, 'analyze', selectedTopic.id);
       }
 
       const data = (await response.json()) as CoachFeedback;
       return data;
     } catch {
-      return buildFallbackFeedback(trimmed, targetHintLevel, 'analyze');
+      return buildFallbackFeedback(trimmed, targetHintLevel, 'analyze', selectedTopic.id);
     } finally {
       setIsCheckingCoach(false);
     }
@@ -334,6 +335,7 @@ function WritewiseApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode: 'verify',
+          topicId: selectedTopic.id,
           topicTitle: `${selectedTopic.titleEn} (${selectedTopic.titleKo})`,
           level: sessionLevel,
           hintLevel: nextHintLevel,
@@ -355,13 +357,13 @@ function WritewiseApp() {
       }
 
       if (!response.ok) {
-        return buildFallbackFeedback(trimmed, nextHintLevel, 'verify');
+        return buildFallbackFeedback(trimmed, nextHintLevel, 'verify', selectedTopic.id, initialDraft || trimmed);
       }
 
       const data = (await response.json()) as CoachFeedback;
       return data;
     } catch {
-      return buildFallbackFeedback(trimmed, nextHintLevel, 'verify');
+      return buildFallbackFeedback(trimmed, nextHintLevel, 'verify', selectedTopic.id, initialDraft || trimmed);
     } finally {
       setIsCheckingCoach(false);
     }

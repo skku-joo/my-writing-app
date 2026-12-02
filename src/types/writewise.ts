@@ -20,6 +20,13 @@ export interface TopicItem {
   level1Frame: string;
   level2Keywords: string[];
   level3PromptKo: string;
+  planPlaceholders: {
+    where: string;
+    who: string;
+    what: string;
+    feeling: string;
+  };
+  memoPlaceholderKo: string;
   sampleParagraph: string;
   sampleParagraphKo: string;
 }

@@ -19,6 +19,13 @@ export const WRITING_TOPICS: TopicItem[] = [
     level2Keywords: ['장소 (place)', '함께한 사람 (who)', '한 일 (past verb)', '감정 (feeling)', '이유 (because / so)'],
     level3PromptKo:
       '지난 주말에 있었던 일을 약 5문장의 영어로 자유롭게 써 보세요. 접속사(and, but, because, so)를 넣어 연결해 보세요.',
+    planPlaceholders: {
+      where: '예: at the movie theater / 공원',
+      who: '예: with my family / 친구 (실명 쓰지 않기)',
+      what: '예: watched a movie, ate pizza',
+      feeling: '예: fun, happy because we laughed a lot',
+    },
+    memoPlaceholderKo: '예: 지난 주말 이야기라서 is를 과거형 was로 고쳤어요.',
     sampleParagraph:
       'Last weekend, I watched a movie with my family. The movie was really fun, and we laughed a lot. After going home, we ate pizza together. I was happy because I had a great time with my family.',
     sampleParagraphKo:
@@ -34,6 +41,13 @@ export const WRITING_TOPICS: TopicItem[] = [
     level2Keywords: ['음식 (food)', '누구와 (who)', '맛 (taste)', '이유 (because / so)', '기분 (feeling)'],
     level3PromptKo:
       '내가 가장 좋아하는 음식에 대해 약 5문장의 영어로 자유롭게 소개해 보세요.',
+    planPlaceholders: {
+      where: '예: at home / 학교 앞 분식집',
+      who: '예: with my friends / 가족 (실명 쓰지 않기)',
+      what: '예: eat tteokbokki, share snacks',
+      feeling: '예: spicy but delicious, makes me happy',
+    },
+    memoPlaceholderKo: '예: 음식 맛과 좋아하는 이유를 because로 이어서 고쳤어요.',
     sampleParagraph:
       'My favorite food is tteokbokki. I usually eat it with my friends after school. It is spicy, but it tastes very good. I love it because it makes me feel happy.',
     sampleParagraphKo:
@@ -49,6 +63,13 @@ export const WRITING_TOPICS: TopicItem[] = [
     level2Keywords: ['시간/장소 (when / where)', '첫 번째 일 (first)', '다음 일 (then)', '대조 (but)', '감정 (feeling)'],
     level3PromptKo:
       '친구와 함께 보낸 하루를 순서가 잘 드러나도록 약 5문장의 영어로 자유롭게 써 보세요.',
+    planPlaceholders: {
+      where: '예: at the shopping mall / 놀이공원',
+      who: '예: with my friend (실명 쓰지 않기)',
+      what: '예: looked at clothes, ate lunch',
+      feeling: '예: a little tired, but had a great day',
+    },
+    memoPlaceholderKo: '예: 친구와 한 일을 과거형 동사(met, bought)로 고쳤어요.',
     sampleParagraph:
       'Last Saturday, I met my friend at the shopping mall. First, we looked at clothes and bought some snacks. Then we ate lunch together. We were a little tired, but we had a great day.',
     sampleParagraphKo:
@@ -64,6 +85,13 @@ export const WRITING_TOPICS: TopicItem[] = [
     level2Keywords: ['취미 (hobby)', '언제/어디서 (when / where)', '느낌 (but)', '이유 (because)'],
     level3PromptKo:
       '내가 즐겨 하는 취미를 약 5문장의 영어로 자유롭게 소개해 보세요.',
+    planPlaceholders: {
+      where: '예: in my room / 도서관',
+      who: '예: alone / with my sister (실명 쓰지 않기)',
+      what: '예: draw pictures, listen to music',
+      feeling: '예: sometimes hard, but fun and relaxing',
+    },
+    memoPlaceholderKo: '예: 취미를 설명하는 문장에 but과 because를 추가했어요.',
     sampleParagraph:
       'My favorite hobby is drawing pictures. I usually draw in my room after finishing my homework. Sometimes it is hard, but I enjoy it a lot. I love drawing because I can show my ideas.',
     sampleParagraphKo:
